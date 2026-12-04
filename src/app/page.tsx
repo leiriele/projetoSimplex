@@ -59,10 +59,11 @@ export default function Home() {
         return;
       }
 
-      const problem = parseFileContent(event.target.result) as ILPProblem | null;
-
-      if (!problem) {
-        setManualError("Nao foi possivel processar o arquivo. Revise o formato.");
+      let problem: ILPProblem;
+      try {
+        problem = parseFileContent(event.target.result) as ILPProblem;
+      } catch (error: unknown) {
+        setManualError(error instanceof Error ? error.message : "Nao foi possivel processar o arquivo.");
         return;
       }
 
@@ -130,22 +131,29 @@ export default function Home() {
     setConstraintRhs((current) => current.map((item, itemIndex) => (itemIndex === index ? value : item)));
   }
 
+  // Mudar n ou m invalida o formulario gerado: exige "Gerar formulario" de novo.
+  function handleVariablesChange(value: string) {
+    setVariables(value);
+    setManualFormGenerated(false);
+  }
+
+  function handleConstraintsChange(value: string) {
+    setConstraints(value);
+    setManualFormGenerated(false);
+  }
+
   function handleBuildManualProblem() {
     resetLoadedProblem();
     setManualError(null);
 
-    const variableCount = Number(variables);
-    const constraintCount = Number(constraints);
-
-    if (!Number.isInteger(variableCount) || variableCount <= 0) {
-      setManualError("Informe uma quantidade de variaveis maior que zero.");
+    if (!manualFormGenerated) {
+      setManualError("Gere o formulario novamente antes de montar o problema.");
       return;
     }
 
-    if (!Number.isInteger(constraintCount) || constraintCount <= 0) {
-      setManualError("Informe uma quantidade de restricoes maior que zero.");
-      return;
-    }
+    // n e m sempre vem do formulario gerado, nunca dos campos editaveis.
+    const variableCount = objectiveCoefficients.length;
+    const constraintCount = constraintCoefficients.length;
 
     const objective = objectiveCoefficients.map(parseRequiredNumber);
     if (objective.some((value) => value === null)) {
@@ -210,8 +218,8 @@ export default function Home() {
             manualError={manualError}
             onFileChange={handleFileChange}
             onSubmitFile={handleSubmit}
-            onVariablesChange={setVariables}
-            onConstraintsChange={setConstraints}
+            onVariablesChange={handleVariablesChange}
+            onConstraintsChange={handleConstraintsChange}
             onGenerateManualForm={handleGenerateManualForm}
             onObjectiveCoefficientChange={updateObjectiveCoefficient}
             onConstraintCoefficientChange={updateConstraintCoefficient}

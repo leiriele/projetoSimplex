@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import type { ILPProblem } from "@/components/geneticAssignment";
+import { computeMaxValues, type ILPProblem } from "@/components/geneticAssignment";
 
 type DataPreviewCardProps = {
   parsedProblem: ILPProblem | null;
@@ -11,6 +11,16 @@ function formatExpression(coefficients: number[]) {
 
 export default function DataPreviewCard({ parsedProblem }: DataPreviewCardProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+
+  let maxValues: number[] | null = null;
+  let boundsError: string | null = null;
+  if (parsedProblem) {
+    try {
+      maxValues = computeMaxValues(parsedProblem);
+    } catch (error: unknown) {
+      boundsError = error instanceof Error ? error.message : String(error);
+    }
+  }
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -33,6 +43,19 @@ export default function DataPreviewCard({ parsedProblem }: DataPreviewCardProps)
           <div className="text-sm text-slate-700">
             <span className="font-semibold">Restricoes:</span> {parsedProblem.m}
           </div>
+
+          {maxValues && (
+            <div className="break-words text-sm text-slate-700">
+              <span className="font-semibold">Limites:</span>{" "}
+              {maxValues.map((value, index) => `0 <= x${index + 1} <= ${value}`).join(", ")}
+            </div>
+          )}
+
+          {boundsError && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              {boundsError}
+            </div>
+          )}
 
           <button
             className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-900 transition hover:bg-slate-50"

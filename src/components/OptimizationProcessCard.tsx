@@ -44,7 +44,7 @@ export default function OptimizationProcessCard({
 }: OptimizationProcessCardProps) {
   const [chartOpen, setChartOpen] = useState(true);
   const series = extractSeries(ilpLogs);
-  const progress = running ? 40 : ilpLogs.length > 0 ? 100 : 0;
+  const progress = running || ilpLogs.length > 0 ? 100 : 0;
   const points = buildLinePoints(series.map((item) => item.value), 1000, 320);
 
   return (
@@ -66,10 +66,12 @@ export default function OptimizationProcessCard({
 
       <div className="h-4 overflow-hidden rounded-full bg-slate-100">
         <div
-          className="flex h-full items-center justify-center bg-blue-600 text-[11px] font-semibold text-white transition-all"
+          className={`flex h-full items-center justify-center bg-blue-600 text-[11px] font-semibold text-white transition-all ${
+            running ? "animate-pulse" : ""
+          }`}
           style={{ width: `${progress}%` }}
         >
-          {progress > 0 ? `${progress}%` : ""}
+          {running ? "Processando..." : progress > 0 ? "100%" : ""}
         </div>
       </div>
 
