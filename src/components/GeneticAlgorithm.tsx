@@ -1,36 +1,24 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  AssignmentResult,
-  GAOptions,
+  DEFAULT_CONFIG,
+  GAConfig,
   ILPProblem,
-  ILPSolution,
-  geneticAssignment,
-  solveIntegerLinearProgram,
+  Individual,
+  computeMaxValues,
+  geneticAlgorithm,
 } from "./geneticAssignment";
-import GAParametersCard from "./GAParametersCard";
+import GAParametersCard, { EditableGAParameterKey } from "./GAParametersCard";
 import ValidationCard from "./ValidationCard";
 import ResultsCard from "./ResultsCard";
 import OptimizationProcessCard from "./OptimizationProcessCard";
 import GraphVisualizationCard from "./GraphVisualizationCard";
 
 interface GeneticAlgorithmProps {
-  fileData: number[][] | null;
-  problem?: ILPProblem | null;
+  problem: ILPProblem;
+  onExecutionStateChange?: (hasResults: boolean) => void;
 }
 
-type EditableGAOptionKey = "populationSize" | "generations" | "mutationRate";
-type GAOptionErrors = Partial<Record<EditableGAOptionKey, string>>;
-
-const DEFAULT_GA_OPTIONS: GAOptions = {
-  populationSize: 500,
-  generations: 3000,
-  crossoverRate: 0.85,
-  mutationRate: 0.1,
-  elitism: 10,
-  tournamentSize: 4,
-  localSearchSwaps: 15,
-  penaltyWeight: 1000,
-};
+type GAOptionErrors = Partial<Record<EditableGAParameterKey, string>>;
 
 function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
@@ -44,15 +32,17 @@ function waitForNextPaint() {
   });
 }
 
-function validateGAOptions(options: GAOptions) {
+function validateGAOptions(options: GAConfig) {
   const errors: GAOptionErrors = {};
 
-  if (options.populationSize <= 0) {
-    errors.populationSize = "Informe um valor maior que 0.";
+  if (!Number.isInteger(options.populationSize) || options.populationSize < 2) {
+    errors.populationSize = "Informe um inteiro maior ou igual a 2.";
+  } else if (options.populationSize < options.tournamentSize) {
+    errors.populationSize = `Informe um valor maior ou igual ao torneio (${options.tournamentSize}).`;
   }
 
-  if (options.generations <= 0) {
-    errors.generations = "Informe um valor maior que 0.";
+  if (!Number.isInteger(options.generations) || options.generations <= 0) {
+    errors.generations = "Informe um inteiro maior que 0.";
   }
 
   if (options.mutationRate < 0 || options.mutationRate > 1) {
@@ -62,17 +52,21 @@ function validateGAOptions(options: GAOptions) {
   return errors;
 }
 
-const GeneticAlgorithm: React.FC<GeneticAlgorithmProps> = ({ fileData, problem }) => {
-  const [assignmentResult, setAssignmentResult] = useState<AssignmentResult | null>(null);
-  const [ilpResult, setIlpResult] = useState<ILPSolution | null>(null);
+const GeneticAlgorithm: React.FC<GeneticAlgorithmProps> = ({ problem, onExecutionStateChange }) => {
+  const [ilpResult, setIlpResult] = useState<Individual | null>(null);
   const [ilpLogs, setIlpLogs] = useState<string[]>([]);
+  const [maxValues, setMaxValues] = useState<number[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [processingTime, setProcessingTime] = useState<number | null>(null);
-  const [options, setOptions] = useState<GAOptions>(DEFAULT_GA_OPTIONS);
+  const [options, setOptions] = useState<GAConfig>(DEFAULT_CONFIG);
   const [optionErrors, setOptionErrors] = useState<GAOptionErrors>({});
 
-  const handleOptionChange = (key: EditableGAOptionKey, value: number) => {
+  useEffect(() => {
+    onExecutionStateChange?.(ilpResult !== null);
+  }, [ilpResult, onExecutionStateChange]);
+
+  const handleOptionChange = (key: EditableGAParameterKey, value: number) => {
     setOptions((current) => {
       const next = { ...current, [key]: value };
       setOptionErrors(validateGAOptions(next));
@@ -81,14 +75,15 @@ const GeneticAlgorithm: React.FC<GeneticAlgorithmProps> = ({ fileData, problem }
   };
 
   const handleRestoreDefaults = () => {
-    setOptions(DEFAULT_GA_OPTIONS);
+    setOptions(DEFAULT_CONFIG);
     setOptionErrors({});
   };
 
   const handleRunAlgorithm = async () => {
     setError(null);
-    setAssignmentResult(null);
     setIlpResult(null);
+    setIlpLogs([]);
+    setMaxValues(null);
     setProcessingTime(null);
 
     const currentOptionErrors = validateGAOptions(options);
@@ -99,69 +94,39 @@ const GeneticAlgorithm: React.FC<GeneticAlgorithmProps> = ({ fileData, problem }
       return;
     }
 
-    if (fileData && fileData.length > 0) {
-      const matrix = fileData.map((row) => row.map((value) => Number(value)));
-      const size = matrix.length;
-      const isSquare = matrix.every((row) => row.length === size);
+    setRunning(true);
+    await waitForNextPaint();
+    const startedAt = performance.now();
 
-      if (!isSquare) {
-        setError("A matriz precisa ser quadrada (n x n) para o GA de atribuição.");
+    try {
+      const bounds = computeMaxValues(problem);
+      setMaxValues(bounds);
+
+      const logs: string[] = [];
+      const result = geneticAlgorithm(problem, bounds, options, (generation, best) => {
+        logs.push(`Geracao ${generation}: Objetivo = ${best.fitness}`);
+      });
+
+      setIlpLogs(logs);
+      setProcessingTime((performance.now() - startedAt) / 1000);
+
+      if (!result) {
+        setError(
+          "Não foi possível gerar uma população inicial viável com o GRASP. " +
+            "Verifique as restrições (especialmente \">=\" e \"=\")."
+        );
         return;
       }
 
-      setRunning(true);
-      await waitForNextPaint();
-      const startedAt = performance.now();
-
-      try {
-        const result = geneticAssignment(matrix, {
-          populationSize: options.populationSize,
-          generations: options.generations,
-          crossoverRate: options.crossoverRate,
-          mutationRate: options.mutationRate,
-          elitism: options.elitism,
-          tournamentSize: options.tournamentSize,
-        });
-
-        setAssignmentResult(result);
-        setProcessingTime((performance.now() - startedAt) / 1000);
-      } catch (errorValue: unknown) {
-        setError(getErrorMessage(errorValue, "Erro ao rodar o GA de atribuição."));
-      } finally {
-        setRunning(false);
-      }
-
-      return;
+      setIlpResult(result);
+    } catch (errorValue: unknown) {
+      setError(getErrorMessage(errorValue, "Erro ao rodar o algoritmo."));
+    } finally {
+      setRunning(false);
     }
-
-    if (problem) {
-      setRunning(true);
-      setIlpLogs([]);
-      await waitForNextPaint();
-      const startedAt = performance.now();
-
-      try {
-        const result = solveIntegerLinearProgram(problem, options);
-        setIlpResult(result);
-        setIlpLogs(result.logs ?? []);
-        setProcessingTime((performance.now() - startedAt) / 1000);
-      } catch (errorValue: unknown) {
-        setError(getErrorMessage(errorValue, "Erro ao rodar o algoritmo."));
-      } finally {
-        setRunning(false);
-      }
-
-      return;
-    }
-
-    setError("Nenhum arquivo ou problema válido foi fornecido.");
   };
 
-  const problemInfo = fileData
-    ? `${fileData.length} variáveis, ${fileData[0]?.length ?? 0} colunas`
-    : problem
-      ? `${problem.n} variáveis, ${problem.m} restrições`
-      : "—";
+  const problemInfo = `${problem.n} variáveis, ${problem.m} restrições`;
 
   return (
     <div className="space-y-6">
@@ -182,18 +147,10 @@ const GeneticAlgorithm: React.FC<GeneticAlgorithmProps> = ({ fileData, problem }
         running={running}
         processingTime={processingTime}
         ilpLogs={ilpLogs}
-        assignmentResult={assignmentResult}
-        ilpResult={ilpResult}
         options={options}
       />
-      <GraphVisualizationCard assignmentResult={assignmentResult} ilpResult={ilpResult} problem={problem} />
-      <ResultsCard
-        assignmentResult={assignmentResult}
-        ilpResult={ilpResult}
-        ilpLogs={ilpLogs}
-        problem={problem}
-        options={options}
-      />
+      <GraphVisualizationCard ilpResult={ilpResult} />
+      <ResultsCard ilpResult={ilpResult} ilpLogs={ilpLogs} problem={problem} maxValues={maxValues} />
     </div>
   );
 };

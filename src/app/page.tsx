@@ -1,15 +1,12 @@
-// src/app/page.tsx
-
 "use client";
 
-import { ChangeEvent, useState } from "react";
+import { ChangeEvent, useRef, useState } from "react";
 import GeneticAlgorithm from "@/components/GeneticAlgorithm";
 import UploadCard from "@/components/UploadCard";
 import DataPreviewCard from "@/components/DataPreviewCard";
 import { parseFileContent } from "@/utils/fileParser";
+import { exportElementAsPdf } from "@/utils/exportPdf";
 import type { ConstraintSense, ILPProblem } from "@/components/geneticAssignment";
-
-type ObjectiveSense = "max" | "min";
 
 function createStringRow(size: number) {
   return Array.from({ length: size }, () => "");
@@ -27,23 +24,22 @@ function parseRequiredNumber(value: string) {
 export default function Home() {
   const [variables, setVariables] = useState("");
   const [constraints, setConstraints] = useState("");
-  const [objectiveSense, setObjectiveSense] = useState<ObjectiveSense>("max");
   const [objectiveCoefficients, setObjectiveCoefficients] = useState<string[]>([]);
   const [constraintCoefficients, setConstraintCoefficients] = useState<string[][]>([]);
   const [constraintSenses, setConstraintSenses] = useState<ConstraintSense[]>([]);
   const [constraintRhs, setConstraintRhs] = useState<string[]>([]);
   const [manualFormGenerated, setManualFormGenerated] = useState(false);
   const [manualError, setManualError] = useState<string | null>(null);
-
   const [file, setFile] = useState<File | null>(null);
-  const [parsedData, setParsedData] = useState<number[][] | null>(null);
   const [parsedProblem, setParsedProblem] = useState<ILPProblem | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [hasAlgorithmResults, setHasAlgorithmResults] = useState(false);
+  const reportRef = useRef<HTMLDivElement | null>(null);
 
   function resetLoadedProblem() {
     setSubmitted(false);
-    setParsedData(null);
     setParsedProblem(null);
+    setHasAlgorithmResults(false);
   }
 
   function handleSubmit() {
@@ -51,42 +47,29 @@ export default function Home() {
     setManualError(null);
 
     if (!file) {
-      setManualError("Selecione um arquivo ou monte um problema manualmente.");
+      setManualError("Selecione um arquivo CSV ou TXT.");
       return;
     }
 
     const reader = new FileReader();
 
     reader.onload = (event: ProgressEvent<FileReader>) => {
-      if (event.target && typeof event.target.result === "string") {
-        const text = event.target.result;
-        const data = parseFileContent(text);
-
-        if (data && Array.isArray(data) && data.length > 0) {
-          const numVariables = data[0].length;
-          const numConstraints = data.length;
-
-          if (numVariables > 0 && numConstraints > 0) {
-            setVariables(String(numVariables));
-            setConstraints(String(numConstraints));
-            setParsedData(data);
-            setParsedProblem(null);
-            setSubmitted(true);
-          } else {
-            setManualError("O arquivo não parece ter um formato válido.");
-          }
-        } else if (data && typeof data === "object" && data.type === "ilp") {
-          setVariables(String(data.n));
-          setConstraints(String(data.m));
-          setParsedData(null);
-          setParsedProblem(data);
-          setSubmitted(true);
-        } else {
-          setManualError("Não foi possível processar o arquivo. Verifique o formato.");
-        }
-      } else {
+      if (!event.target || typeof event.target.result !== "string") {
         setManualError("Erro ao ler o arquivo como texto.");
+        return;
       }
+
+      const problem = parseFileContent(event.target.result) as ILPProblem | null;
+
+      if (!problem) {
+        setManualError("Nao foi possivel processar o arquivo. Revise o formato.");
+        return;
+      }
+
+      setVariables(String(problem.n));
+      setConstraints(String(problem.m));
+      setParsedProblem(problem);
+      setSubmitted(true);
     };
 
     reader.onerror = () => {
@@ -97,13 +80,8 @@ export default function Home() {
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    if (event.target.files?.[0]) {
-      setFile(event.target.files[0]);
-      setManualError(null);
-      return;
-    }
-
-    setFile(null);
+    setFile(event.target.files?.[0] ?? null);
+    setManualError(null);
   }
 
   function handleGenerateManualForm() {
@@ -114,12 +92,12 @@ export default function Home() {
     const constraintCount = Number(constraints);
 
     if (!Number.isInteger(variableCount) || variableCount <= 0) {
-      setManualError("Informe uma quantidade de variáveis maior que zero.");
+      setManualError("Informe uma quantidade de variaveis maior que zero.");
       return;
     }
 
     if (!Number.isInteger(constraintCount) || constraintCount <= 0) {
-      setManualError("Informe uma quantidade de restrições maior que zero.");
+      setManualError("Informe uma quantidade de restricoes maior que zero.");
       return;
     }
 
@@ -160,61 +138,63 @@ export default function Home() {
     const constraintCount = Number(constraints);
 
     if (!Number.isInteger(variableCount) || variableCount <= 0) {
-      setManualError("Informe uma quantidade de variáveis maior que zero.");
+      setManualError("Informe uma quantidade de variaveis maior que zero.");
       return;
     }
 
     if (!Number.isInteger(constraintCount) || constraintCount <= 0) {
-      setManualError("Informe uma quantidade de restrições maior que zero.");
+      setManualError("Informe uma quantidade de restricoes maior que zero.");
       return;
     }
 
     const objective = objectiveCoefficients.map(parseRequiredNumber);
     if (objective.some((value) => value === null)) {
-      setManualError("Preencha todos os coeficientes da função objetivo com números válidos.");
+      setManualError("Preencha todos os coeficientes da funcao objetivo.");
       return;
     }
 
     const parsedConstraints = constraintCoefficients.map((row) => row.map(parseRequiredNumber));
     if (parsedConstraints.some((row) => row.some((value) => value === null))) {
-      setManualError("Preencha todos os coeficientes das restrições com números válidos.");
+      setManualError("Preencha todos os coeficientes das restricoes.");
       return;
     }
 
     const rhsValues = constraintRhs.map(parseRequiredNumber);
     if (rhsValues.some((value) => value === null)) {
-      setManualError("Preencha o termo independente b de todas as restrições.");
+      setManualError("Preencha o termo independente de todas as restricoes.");
       return;
     }
 
-    const manualProblem: ILPProblem = {
+    setParsedProblem({
       type: "ilp",
       n: variableCount,
       m: constraintCount,
       objective: objective as number[],
-      sense: objectiveSense,
       constraints: parsedConstraints.map((coefficients, index) => ({
         coefficients: coefficients as number[],
         sense: constraintSenses[index],
         rhs: rhsValues[index] as number,
       })),
-    };
-
-    setParsedData(null);
-    setParsedProblem(manualProblem);
+    });
     setSubmitted(true);
   }
 
+  function handleExportPdf() {
+    if (!reportRef.current) {
+      return;
+    }
+
+    exportElementAsPdf(reportRef.current, "relatorio-ga-ilp");
+  }
+
   return (
-    <div className="min-h-screen bg-[#f8fafc] px-4 py-8">
+    <div className="min-h-screen bg-slate-50 px-4 py-8">
       <main className="mx-auto w-full max-w-6xl">
         <header className="mb-8 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-            Otimização de Problemas de Programação Linear Inteira
+            Otimizacao de Problemas de Programacao Linear Inteira
           </h1>
-          <p className="mt-3 text-base text-slate-600 sm:text-lg">
-            Upload, análise e visualização gráfica de soluções
-          </p>
+          <p className="mt-3 text-base text-slate-600 sm:text-lg">Maximizacao com upload, analise e visualizacao</p>
         </header>
 
         <div className="grid gap-6 lg:grid-cols-2">
@@ -222,7 +202,6 @@ export default function Home() {
             file={file}
             variables={variables}
             constraints={constraints}
-            objectiveSense={objectiveSense}
             objectiveCoefficients={objectiveCoefficients}
             constraintCoefficients={constraintCoefficients}
             constraintSenses={constraintSenses}
@@ -234,7 +213,6 @@ export default function Home() {
             onVariablesChange={setVariables}
             onConstraintsChange={setConstraints}
             onGenerateManualForm={handleGenerateManualForm}
-            onObjectiveSenseChange={setObjectiveSense}
             onObjectiveCoefficientChange={updateObjectiveCoefficient}
             onConstraintCoefficientChange={updateConstraintCoefficient}
             onConstraintSenseChange={updateConstraintSense}
@@ -242,12 +220,26 @@ export default function Home() {
             onBuildManualProblem={handleBuildManualProblem}
           />
 
-          <DataPreviewCard parsedData={parsedData} parsedProblem={parsedProblem} />
+          <DataPreviewCard parsedProblem={parsedProblem} />
         </div>
 
-        {submitted && (parsedData || parsedProblem) && (
-          <div className="mt-6">
-            <GeneticAlgorithm fileData={parsedData} problem={parsedProblem} />
+        {submitted && parsedProblem && (
+          <div className="mt-6 space-y-4">
+            <div ref={reportRef} className="space-y-6">
+              <GeneticAlgorithm problem={parsedProblem} onExecutionStateChange={setHasAlgorithmResults} />
+            </div>
+
+            {hasAlgorithmResults && (
+              <div className="no-print flex justify-end">
+                <button
+                  className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+                  onClick={handleExportPdf}
+                  type="button"
+                >
+                  Exportar PDF
+                </button>
+              </div>
+            )}
           </div>
         )}
       </main>

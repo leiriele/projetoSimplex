@@ -5,7 +5,6 @@ type UploadCardProps = {
   file: File | null;
   variables: string;
   constraints: string;
-  objectiveSense: "max" | "min";
   objectiveCoefficients: string[];
   constraintCoefficients: string[][];
   constraintSenses: ConstraintSense[];
@@ -17,7 +16,6 @@ type UploadCardProps = {
   onVariablesChange: (value: string) => void;
   onConstraintsChange: (value: string) => void;
   onGenerateManualForm: () => void;
-  onObjectiveSenseChange: (value: "max" | "min") => void;
   onObjectiveCoefficientChange: (index: number, value: string) => void;
   onConstraintCoefficientChange: (row: number, column: number, value: string) => void;
   onConstraintSenseChange: (index: number, value: ConstraintSense) => void;
@@ -29,7 +27,6 @@ export default function UploadCard({
   file,
   variables,
   constraints,
-  objectiveSense,
   objectiveCoefficients,
   constraintCoefficients,
   constraintSenses,
@@ -41,7 +38,6 @@ export default function UploadCard({
   onVariablesChange,
   onConstraintsChange,
   onGenerateManualForm,
-  onObjectiveSenseChange,
   onObjectiveCoefficientChange,
   onConstraintCoefficientChange,
   onConstraintSenseChange,
@@ -52,23 +48,14 @@ export default function UploadCard({
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center gap-2 text-[1.05rem] font-semibold text-slate-900">
-        <span className="text-emerald-600">↥</span>
-        Upload de Arquivo
-      </div>
+      <div className="mb-4 text-[1.05rem] font-semibold text-slate-900">Entrada do Problema</div>
 
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
         <label className="block text-sm font-medium text-slate-700" htmlFor="problem-file-input">
           Selecione um arquivo CSV ou TXT
         </label>
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <input
-            id="problem-file-input"
-            type="file"
-            className="sr-only"
-            accept=".csv, .txt"
-            onChange={onFileChange}
-          />
+          <input id="problem-file-input" type="file" className="sr-only" accept=".csv,.txt" onChange={onFileChange} />
           <label
             className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
             htmlFor="problem-file-input"
@@ -77,16 +64,13 @@ export default function UploadCard({
           </label>
           <span className="text-sm text-slate-500">{file ? file.name : "Nenhum arquivo selecionado."}</span>
         </div>
-        <div className="mt-3 text-sm text-emerald-700">
-          {file ? `Arquivo selecionado: ${file.name}` : "Nenhum arquivo selecionado."}
-        </div>
         <button
           className="mt-4 w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           onClick={onSubmitFile}
           disabled={!file}
           type="button"
         >
-          Continuar com arquivo
+          Ler arquivo
         </button>
       </div>
 
@@ -105,7 +89,7 @@ export default function UploadCard({
           <div className="mt-4">
             <div className="grid gap-3 md:grid-cols-2">
               <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-                Quantidade de variáveis
+                Quantidade de variaveis
                 <input
                   type="number"
                   className="rounded-xl border border-slate-200 px-4 py-3 text-black outline-none focus:border-blue-500"
@@ -116,7 +100,7 @@ export default function UploadCard({
               </label>
 
               <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-                Quantidade de restrições
+                Quantidade de restricoes
                 <input
                   type="number"
                   className="rounded-xl border border-slate-200 px-4 py-3 text-black outline-none focus:border-blue-500"
@@ -132,7 +116,7 @@ export default function UploadCard({
               onClick={onGenerateManualForm}
               type="button"
             >
-              Gerar formulário
+              Gerar formulario
             </button>
           </div>
         )}
@@ -147,29 +131,8 @@ export default function UploadCard({
       {manualSectionOpen && manualFormGenerated && (
         <div className="mt-5 space-y-5">
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="text-sm font-semibold text-slate-900">Função objetivo</div>
-              <div className="inline-flex rounded-full border border-slate-200 bg-white p-1">
-                <button
-                  className={`rounded-full px-4 py-2 text-sm ${
-                    objectiveSense === "max" ? "bg-blue-600 text-white" : "text-slate-600"
-                  }`}
-                  onClick={() => onObjectiveSenseChange("max")}
-                  type="button"
-                >
-                  Maximizar
-                </button>
-                <button
-                  className={`rounded-full px-4 py-2 text-sm ${
-                    objectiveSense === "min" ? "bg-blue-600 text-white" : "text-slate-600"
-                  }`}
-                  onClick={() => onObjectiveSenseChange("min")}
-                  type="button"
-                >
-                  Minimizar
-                </button>
-              </div>
-            </div>
+            <div className="mb-3 text-sm font-semibold text-slate-900">Funcao objetivo</div>
+            <div className="mb-3 text-sm text-slate-600">O problema sera tratado como maximizacao.</div>
 
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {objectiveCoefficients.map((value, index) => (
@@ -187,17 +150,11 @@ export default function UploadCard({
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <div className="mb-3 text-sm font-semibold text-slate-900">Restrições</div>
+            <div className="mb-3 text-sm font-semibold text-slate-900">Restricoes</div>
             <div className="space-y-4">
               {constraintCoefficients.map((row, rowIndex) => (
                 <div key={rowIndex} className="rounded-xl border border-slate-200 bg-white p-4">
-                  <div className="mb-3 flex flex-col gap-1">
-                    <div className="text-sm font-medium text-slate-900">Restrição {rowIndex + 1}</div>
-                    <div className="text-xs text-slate-500">
-                      {row.map((_, index) => `a${index + 1}*x${index + 1}`).join(" + ")}{" "}
-                      {constraintSenses[rowIndex]} b
-                    </div>
-                  </div>
+                  <div className="mb-3 text-sm font-medium text-slate-900">Restricao {rowIndex + 1}</div>
 
                   <div className="grid items-end gap-3 md:grid-cols-3 xl:grid-cols-6">
                     {row.map((value, columnIndex) => (

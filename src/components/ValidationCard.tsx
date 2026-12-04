@@ -41,7 +41,7 @@ export default function ValidationCard({
 
       {running && (
         <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-700">
-          Calculando melhor solução, objetivo real e violações...
+          Gerando população viável (GRASP) e evoluindo soluções...
         </div>
       )}
 

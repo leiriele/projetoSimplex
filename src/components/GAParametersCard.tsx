@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import type { GAOptions } from "@/components/geneticAssignment";
+import type { GAConfig } from "@/components/geneticAssignment";
 
-type EditableGAParameterKey = "populationSize" | "generations" | "mutationRate";
+export type EditableGAParameterKey = "populationSize" | "generations" | "mutationRate";
 
 type GAParametersCardProps = {
-  options: GAOptions;
+  options: GAConfig;
   errors: Partial<Record<EditableGAParameterKey, string>>;
   onChange: (key: EditableGAParameterKey, value: number) => void;
   onRestoreDefaults: () => void;
@@ -54,7 +54,7 @@ export default function GAParametersCard({
               Parâmetros do Algoritmo Genético
             </div>
             <p className="mt-1 text-sm text-slate-600">
-              Ajuste os três parâmetros principais para comparar desempenho, GAP e estabilidade.
+              Ajuste os três parâmetros principais para comparar desempenho, qualidade da solução e estabilidade.
             </p>
           </div>
 
@@ -99,10 +99,9 @@ export default function GAParametersCard({
         {advancedOpen && (
           <div className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700 sm:grid-cols-2 lg:grid-cols-3">
             <div>Crossover: {(options.crossoverRate * 100).toFixed(0)}%</div>
-            <div>Elitismo: {options.elitism}</div>
+            <div>Elitismo: 1 (melhor indivíduo)</div>
             <div>Torneio: {options.tournamentSize}</div>
-            <div>Buscas locais: {options.localSearchSwaps}</div>
-            <div>Peso da penalidade: {options.penaltyWeight}</div>
+            <div>Alpha GRASP: {options.alpha}</div>
           </div>
         )}
       </section>

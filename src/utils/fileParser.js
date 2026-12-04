@@ -1,173 +1,137 @@
 // src/utils/fileParser.js
 
 export function parseFileContent(text) {
-  const rawLines = text.split(/\r?\n/);
-  const lines = rawLines
+  const lines = text
+    .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith("#"));
 
-  if (lines.length === 0) {
+  if (lines.length < 3) {
     return null;
   }
 
-  const parseNumbers = (text) =>
-    text
-      .trim()
+  const parseNumbers = (value) =>
+    value
       .replace(/^['"]|['"]$/g, "")
       .split(/[\s,;]+/)
       .filter(Boolean)
-      .map((value) => parseFloat(value))
-      .filter((value) => !Number.isNaN(value));
+      .map(Number)
+      .filter((item) => Number.isFinite(item));
 
-  const parseILP = () => {
+  function parseExplicitIlp() {
     let startIndex = 0;
-    if (lines[0].trim().toLowerCase() === "ilp") {
+    if (lines[0].toLowerCase() === "ilp") {
       startIndex = 1;
     }
 
-    if (lines.length < startIndex + 3) {
+    const variableCount = Number.parseInt(lines[startIndex], 10);
+    const constraintCount = Number.parseInt(lines[startIndex + 1], 10);
+
+    if (!Number.isInteger(variableCount) || variableCount <= 0) {
       return null;
     }
 
-    const numVariables = parseInt(lines[startIndex], 10);
-    const numConstraints = parseInt(lines[startIndex + 1], 10);
-    if (!Number.isInteger(numVariables) || numVariables <= 0) {
-      return null;
-    }
-    if (!Number.isInteger(numConstraints) || numConstraints < 0) {
-      return null;
-    }
-    if (lines.length < startIndex + 3 + numConstraints) {
+    if (!Number.isInteger(constraintCount) || constraintCount <= 0) {
       return null;
     }
 
-    const parseObjectiveLine = (line) => {
-      const normalized = line.trim().toLowerCase();
-      let sense = "min";
-      let body = line;
+    const objective = parseNumbers(lines[startIndex + 2]);
+    if (objective.length !== variableCount) {
+      return null;
+    }
 
-      if (normalized.startsWith("min:") || normalized.startsWith("min ")) {
-        body = line.slice(line.indexOf(":") + 1).trim();
-      } else if (normalized.startsWith("max:") || normalized.startsWith("max ")) {
-        sense = "max";
-        body = line.slice(line.indexOf(":") + 1).trim();
+    const constraints = [];
+
+    for (let i = 0; i < constraintCount; i++) {
+      const line = lines[startIndex + 3 + i];
+      if (!line) {
+        return null;
       }
 
-      return {
-        sense,
-        coefficients: parseNumbers(body),
-      };
-    };
+      const match = line.match(/(<=|>=|=)/);
 
-    const objective = parseObjectiveLine(lines[startIndex + 2]);
-    if (objective.coefficients.length !== numVariables) {
-      return null;
-    }
-
-    const parseConstraintLine = (line, expectedLength) => {
-      const relationMatch = line.match(/(<=|>=|=)/);
-      if (relationMatch) {
-        const relation = relationMatch[1];
-        const parts = line.split(relation);
-        const left = parts[0].trim();
-        const right = parts.slice(1).join(relation).trim();
+      if (match) {
+        const sense = match[1];
+        const [left, right] = line.split(sense);
         const coefficients = parseNumbers(left);
-        const rhsValues = parseNumbers(right);
-        if (coefficients.length !== expectedLength || rhsValues.length !== 1) {
+        const rhs = parseNumbers(right);
+
+        if (coefficients.length !== variableCount || rhs.length !== 1) {
           return null;
         }
-        return {
+
+        constraints.push({
           coefficients,
-          sense: relation,
-          rhs: rhsValues[0],
-        };
+          sense,
+          rhs: rhs[0],
+        });
+        continue;
       }
 
       const values = parseNumbers(line);
-      if (values.length === expectedLength + 1) {
-        return {
-          coefficients: values.slice(0, expectedLength),
-          sense: "<=",
-          rhs: values[expectedLength],
-        };
-      }
-      return null;
-    };
-
-    const constraints = [];
-    for (let i = 0; i < numConstraints; i += 1) {
-      const parsed = parseConstraintLine(lines[startIndex + 3 + i], numVariables);
-      if (!parsed) {
+      if (values.length !== variableCount + 1) {
         return null;
       }
-      constraints.push(parsed);
+
+      constraints.push({
+        coefficients: values.slice(0, variableCount),
+        sense: "<=",
+        rhs: values[variableCount],
+      });
     }
 
     return {
       type: "ilp",
-      n: numVariables,
-      m: numConstraints,
-      objective: objective.coefficients,
-      sense: objective.sense,
+      n: variableCount,
+      m: constraintCount,
+      objective,
       constraints,
     };
-  };
-
-  const ilpResult = parseILP();
-  if (ilpResult) {
-    return ilpResult;
   }
 
-  const matrix = lines
-    .map((line) => parseNumbers(line))
-    .filter((row) => row.length > 0);
-
-  if (matrix.length === 0) {
-    return null;
-  }
-
-  // Tenta converter matriz simples em um ILP de maximização
-  if (matrix.length > 1) {
-    // Verifica se é um problema de atribuição (matriz quadrada) ou LP com restrições
-    let numVars = matrix[0].length;
-    let objectiveCoeffs = matrix[0];
-    let hasRHS = numVars > 0 && matrix.slice(1).every((row) => row.length === numVars + 1);
-
-    if (!hasRHS && matrix[0].length > 1) {
-      const numVarsWithObjectiveDummy = matrix[0].length - 1;
-      const hasObjectiveDummy =
-        matrix.slice(1).every((row) => row.length === numVarsWithObjectiveDummy + 1);
-
-      if (hasObjectiveDummy) {
-        numVars = numVarsWithObjectiveDummy;
-        objectiveCoeffs = matrix[0].slice(0, numVars);
-        hasRHS = true;
-      }
+  function parseMatrixStyleIlp() {
+    const rows = lines.map(parseNumbers).filter((row) => row.length > 0);
+    if (rows.length < 2) {
+      return null;
     }
 
-    if (hasRHS && matrix.length > 1) {
-      // Formato: primeira linha = objetivo, demais = restrições com RHS
-      const constraints = [];
-      
-      for (let i = 1; i < matrix.length; i++) {
-        const row = matrix[i];
-        constraints.push({
-          coefficients: row.slice(0, numVars),
+    const objectiveRow = rows[0];
+    const constraintRows = rows.slice(1);
+
+    const exactMatch = constraintRows.every((row) => row.length === objectiveRow.length + 1);
+    if (exactMatch) {
+      return {
+        type: "ilp",
+        n: objectiveRow.length,
+        m: constraintRows.length,
+        objective: objectiveRow,
+        constraints: constraintRows.map((row) => ({
+          coefficients: row.slice(0, objectiveRow.length),
           sense: "<=",
-          rhs: row[numVars],
-        });
-      }
+          rhs: row[objectiveRow.length],
+        })),
+      };
+    }
+
+    const sharedWidth = constraintRows.every((row) => row.length === objectiveRow.length);
+    if (sharedWidth && objectiveRow.length >= 2) {
+      const variableCount = objectiveRow.length - 1;
 
       return {
         type: "ilp",
-        n: numVars,
-        m: constraints.length,
-        objective: objectiveCoeffs,
-        sense: "max", // Maximiza por padrão
-        constraints,
+        n: variableCount,
+        m: constraintRows.length,
+        objective: objectiveRow.slice(0, variableCount),
+        constraints: constraintRows.map((row) => ({
+          coefficients: row.slice(0, variableCount),
+          sense: "<=",
+          rhs: row[variableCount],
+        })),
       };
     }
+
+    return null;
   }
 
-  return matrix;
+  return parseExplicitIlp() ?? parseMatrixStyleIlp();
 }
